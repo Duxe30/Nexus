@@ -49,4 +49,4 @@ On a slow connection the receiver may still display “waiting for approval” w
 
 ## Rights
 
-[Copyright © 2026 Dhergam Labib](COPYRIGHT.md). All rights reserved for original contributions. [Third-party notices](THIRD_PARTY.md) cover bundled license texts and external dependencies.
+[Copyright © 2026 Duxe_1](COPYRIGHT.md). All rights reserved for original contributions. [Third-party notices](THIRD_PARTY.md) cover bundled license texts and external dependencies.
