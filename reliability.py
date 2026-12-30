@@ -32,6 +32,7 @@ async def case(root,kind):
         await until(lambda:tx.state['ticket'])
         rx=Session('receive',dst,tx.state['ticket'],True)
         rx.review=kind=='review'
+        if kind=='group':rx.helper_count=0   # Lanes on the main connection.
         if kind=='paused':rx.paused=True
         rt=a.create_task(rx.run())
         await until(lambda:tx.state['phase']=='Approve')

@@ -65,7 +65,7 @@ async def distinct():
     try:
         for host in ['127.0.0.2','127.0.0.3']:
             endpoints.append(await iroh.Endpoint.bind(iroh.EndpointOptions(
-                preset=iroh.preset_minimal(),alpns=[ALPN],bind_addr=host+':0')))
+                preset=iroh.preset_minimal(),relay_mode=iroh.RelayMode.disabled(),alpns=[ALPN],bind_addr=host+':0')))
         one,two=endpoints
         target=next(x for x in one.bound_sockets() if x.startswith('127.0.0.2:'))
         ticket=str(iroh.EndpointTicket.from_addr(iroh.EndpointAddr(one.id(),None,[target])))

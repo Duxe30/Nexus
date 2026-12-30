@@ -3,7 +3,7 @@ import asyncio, os, sys, time, threading
 from collections import deque
 from pathlib import Path
 BASE=Path(__file__).resolve().parent
-if sys.platform=='win32':
+if sys.platform=='win32' and (BASE/'runtime'/'PySide6').is_dir():
     qt=BASE/'runtime'/'PySide6'
     os.environ['QT_PLUGIN_PATH']=str(qt/'plugins')
     os.environ['QT_QPA_PLATFORM_PLUGIN_PATH']=str(qt/'plugins'/'platforms')
@@ -50,8 +50,13 @@ QProgressBar::chunk{background:#1763d9;border-radius:5px}
 QCheckBox{spacing:8px;color:#43607c;font-size:14px}
 QScrollArea{border:0;background:transparent}
 """
-PHASE={'Starting':'تهيئة الجلسة','Hashing':'فحص المصدر','Starting QUIC':'تأسيس الاتصال','Finding relay':'البحث عن مسار','Waiting':'بانتظار المستلم','Approve':'طلب استلام','Awaiting approval':'بانتظار موافقة المرسل','Connected':'تم الاتصال','Connecting':'جاري الاتصال','Sending':'جاري الإرسال','Receiving':'جاري الاستلام','Reconnecting':'إعادة الاتصال','Paused':'متوقف مؤقتاً','Checking disk':'فحص الأجزاء المحفوظة','Verifying':'التحقق النهائي','Complete':'اكتمل النقل','Error':'تعذّر النقل','Stopped':'توقفت الجلسة','Review':'مراجعة المشاركة'}
-ERROR={'FAT32 file size limit':'أحد الملفات حجمه 4 GiB أو أكبر. اختر قرص NTFS أو exFAT بدلاً من FAT32.',
+PHASE={'Starting':'تهيئة الجلسة','Hashing':'فحص المصدر','Starting QUIC':'تأسيس الاتصال','Finding IP':'البحث عن عنوان مباشر','Punching':'فتح المسار المباشر','Waiting':'بانتظار المستلم','Approve':'طلب استلام','Awaiting approval':'بانتظار موافقة المرسل','Connected':'تم الاتصال','Connecting':'جاري الاتصال','Sending':'جاري الإرسال','Receiving':'جاري الاستلام','Reconnecting':'إعادة الاتصال','Paused':'متوقف مؤقتاً','Checking disk':'فحص الأجزاء المحفوظة','Verifying':'التحقق النهائي','Complete':'اكتمل النقل','Error':'تعذّر النقل','Stopped':'توقفت الجلسة','Review':'مراجعة المشاركة'}
+PHASE.update({'List in':'استلام قائمة الملفات','List out':'إرسال قائمة الملفات','List check':'التحقق من القائمة','Remote verify':'المستلم يفحص الملفات'})
+ERROR={'Direct path not opened':'وصل طلب من المستلم لكن لم يُفتح مسار مباشر. الدعوة ما زالت صالحة وتُعاد المحاولة تلقائياً لعدة مرات.',
+'List changed':'لم تتطابق بصمة القائمة. اطلب دعوة جديدة.',
+'Final receipt missing':'انقطع الاتصال قبل وصول التأكيد النهائي. تحقّق من النتيجة عند المستلم قبل تكرار النقل.',
+'Transfer interrupted':'انقطع الاتصال أثناء الإرسال. بانتظار إعادة اتصال المستلم.',
+'FAT32 file size limit':'أحد الملفات حجمه 4 GiB أو أكبر. اختر قرص NTFS أو exFAT بدلاً من FAT32.',
 'Too many files':'عدد الملفات يتجاوز 100 ألف. قسّم المجلد إلى مشاركات أصغر.',
 'Too many blocks':'عدد الأجزاء تجاوز الحد. قسّم المشاركة.',
 'File list is too large':'قائمة الملفات والبصمات كبيرة. قسّم المشاركة.',
@@ -166,9 +171,9 @@ class Window(QMainWindow):
             if i==2:rv.addSpacing(17)
             b=button(text,lambda j=i:self.select(j),'nav');b.setCheckable(True)
             b.setIcon(QIcon(glyph(ico)));b.setIconSize(QSize(21,21));rv.addWidget(b);self.tabs.append(b)
-        rv.addStretch();rv.addWidget(label('NEXUS   /   1.2.1','tiny'));rv.addWidget(label('QUIC   •   BLAKE3','tiny'))
+        rv.addStretch();rv.addWidget(label('NEXUS   /   1.4.2 Direct','tiny'));rv.addWidget(label('QUIC   •   BLAKE3','tiny'))
         self.stack=QStackedWidget();outer.addWidget(self.stack,1)
-        self.network=combo(['جهازان عبر الشبكة','تجربة على جهازي']);self.network.setCurrentIndex(int(local))
+        self.network=combo(['جهازان • مباشر فقط','تجربة على جهازي']);self.network.setCurrentIndex(int(local))
         self.setup_page();self.settings_page();self.network_page();self.help_page();self.transfer_page()
         self.select(0)
         self.timer=QTimer(self);self.timer.timeout.connect(self.tick);self.timer.start(100)
@@ -207,27 +212,32 @@ class Window(QMainWindow):
     def intro(self):
         local=self.network.currentIndex()==1
         self.description.setText('شغّل نافذتين على حاسبتك واختر وضع التجربة في كلتيهما.' if local else
-          'اترك البرنامج مفتوحاً وشارك الدعوة مع شخص واحد تثق به.' if self.mode=='send' else
-          'الصق الدعوة كاملة من المرسل. ستراجع الاسم والحجم قبل الحفظ.')
+          'الملفات تنتقل مباشرة فقط. شارك الدعوة مع شخص موثوق، فهي تتضمن عناوين الشبكة.' if self.mode=='send' else
+          'استخدم دعوة من نفس الإصدار 1.4.2. ستراجع الاسم والحجم قبل الحفظ.')
     def settings_page(self):
         v=self.page();v.addWidget(label('إعدادات النقل','heading'))
         v.addWidget(label('تُطبّق هذه الإعدادات من جهة المرسل على الجلسة التالية.','muted',True))
         w,c=panel();v.addWidget(w)
-        self.widths=combo(['1','2','4','8']);self.widths.setCurrentIndex(2)
+        self.widths=combo(['1','2','4','6','8']);self.widths.setCurrentIndex(2)
         self.fec=combo(['تلقائي','دائماً','إيقاف'])
         self.optionsCap=LimitField()
         self.cap.textChanged.connect(self.optionsCap.setText)
         self.optionsCap.textChanged.connect(self.cap.setText)
-        for title,desc,item in [('تدفّقات البيانات','كل تدفّق ينقل جزءاً مستقلاً ضمن اتصال واحد.',self.widths),
+        for title,desc,item in [('تدفّقات البيانات','عدد الأجزاء بكل طلب. النقل الكبير يتوزع تلقائياً على 8 اتصالات مباشرة.',self.widths),
             ('تصحيح الفقد  FEC','يضيف تدفّقاً لاستعادة جزء واحد عند توفر جزأين أو أكثر. الوضع التلقائي يراقب الفقد.',self.fec),
             ('حد الرفع  MB/s','اكتب قيمة من 0.01 إلى 1024 أو صفراً لإلغاء الحد. يمكنك تغييرها أثناء الإرسال.',self.optionsCap)]:
             item.setFixedWidth(150);c.addLayout(row(label(title,'sub'),None,item));c.addWidget(label(desc,'muted',True));c.addSpacing(9)
+        self.extra=field('192.168.1.10:41631')
+        self.extra.setMaxLength(72)
+        c.addWidget(label('عنوان المرسل ومنفذ UDP  •  اختياري','sub'))
+        c.addWidget(self.extra)
+        c.addWidget(label('اتركه فارغاً للاكتشاف التلقائي. إذا وجّهت منفذ UDP على راوترك يمكنك إدخال عنوانك العام والمنفذ نفسه على الراوتر والجهاز.','muted',True))
         v.addStretch()
     def network_page(self):
         v=self.page();v.addWidget(label('فحص الاتصال','heading'))
         w,c=panel();v.addWidget(w)
         c.addWidget(label('هل الجهاز جاهز للربط؟','sub'))
-        c.addWidget(label('نختبر اتصال QUIC محلياً ثم نتحقق من وصول هذا الجهاز إلى مرحّل iroh العام. لا نرسل أي ملف من جهازك.','muted',True))
+        c.addWidget(label('نفحص QUIC على جهازك، والوصول إلى خادم التنسيق، وظهور عنوانك العام. لا نرسل أي ملف.','muted',True))
         self.diag=button('بدء الفحص',self.run_check,'primary');c.addLayout(row(self.diag,None))
         self.result=label('','sub',True);c.addWidget(self.result)
         v.addWidget(label('نجاح الفحص لا يضمن اتصالاً مباشراً بين شبكتين. يظهر المسار الفعلي عند الربط مع الطرف الآخر.','muted',True));v.addStretch()
@@ -235,15 +245,18 @@ class Window(QMainWindow):
         self.diag.setEnabled(False);self.result.setText('جاري الفحص…')
         def show(r):
             self.diag.setEnabled(True);self.result.setText('اتصال QUIC المحلي     '+('نجح' if r['local'] else 'تعذّر')+
-              '\n\nالمرحّل العام     '+('متصل' if r['relay'] else 'لم يتصل خلال المهلة')+
-              '\n\nعناوين الاتصال المباشر المتاحة     '+str(r['addresses'])+'\n'+r['problem'])
+              '\n\nخادم التنسيق     '+('متاح' if r['coordinator'] else 'تعذّر الوصول إليه. قد تعمل الدعوة داخل الشبكة المحلية فقط.')+
+              '\n\nعناوين IP المتاحة تلقائياً     '+str(r['addresses'])+
+              '\n'+('يظهر عنوان عام. اختبر الاتصال مع الطرف الآخر.' if r.get('public') else 'لم يظهر عنوان عام. يصعب فتح مسار مباشر بين شبكتين.')+
+              {'open':'\n\nنوع الشبكة     مناسبة للاتصال المباشر','varies':'\n\nنوع الشبكة     Symmetric NAT. تغيّر المنفذ لكل وجهة وتمنع المسار المباشر غالباً. جرّب شبكة أخرى لهذا الجهاز.'}.get(r['nat'],'')+
+              '\n'+r['problem'])
         self.submit(check_link(),show)
     def help_page(self):
         v=self.page();v.addWidget(label('طريقة الربط','heading'))
-        for title,t in [('١   عند المرسل','اختر «جهازان عبر الشبكة» ثم «إرسال». اختر الملف أو المجلد واضغط «إنشاء دعوة». انسخ الدعوة وأرسلها برسالة خاصة.'),
+        for title,t in [('١   عند المرسل','اختر «جهازان • مباشر فقط» ثم «إرسال». اختر الملف أو المجلد واضغط «إنشاء دعوة». انسخ الدعوة وأرسلها برسالة خاصة.'),
             ('٢   عند المستلم','اختر نفس وضع الشبكة، ثم «استلام». الصق الدعوة وحدد مجلد الحفظ واضغط «اتصال». اقرأ رمزك للمرسل بمكالمة موثوقة.'),
             ('٣   مطابقة الرمز','يطابق المرسل رمز الطرف الآخر مع رمز المستلم ويوافق. بعد ذلك يراجع المستلم اسم المشاركة وحجمها ويؤكد الاستلام.'),
-            ('٤   أثناء النقل','Direct اتصال مباشر. Relay مرور البيانات المشفّرة عبر مرحّل. بعد الانقطاع المؤقت يحاول البرنامج الاتصال تلقائياً. بعد إغلاق المرسل أنشئ دعوة جديدة لنفس المصدر واستعمل مجلد الحفظ السابق.')]:
+            ('٤   أثناء النقل','خادم التنسيق يعرّف الجهازين ببعضهما فقط، ولا يبدأ النقل إلا بعد فتح مسار مباشر. بعد انقطاع مؤقت يحاول البرنامج العودة مباشرةً. بعد إغلاق المرسل أنشئ دعوة جديدة لنفس المصدر واستعمل مجلد الحفظ السابق.')]:
             w,c=panel(pad=14,spacing=5);v.addWidget(w);c.addWidget(label(title,'sub'));c.addWidget(label(t,'muted',True))
         v.addStretch()
     def transfer_page(self):
@@ -267,7 +280,7 @@ class Window(QMainWindow):
         c.addLayout(row(self.amount,None,self.pct))
         self.bar=QProgressBar();self.bar.setTextVisible(False);self.bar.setFixedHeight(10);c.addWidget(self.bar)
         self.metrics=[]
-        for titles in [('المعدّل الأخير','الوقت المتبقي','زمن الاستجابة'),('مستعاد من القرص','التدفّقات','تصحيح FEC')]:
+        for titles in [('معدّل البيانات','الوقت التقديري','زمن الاستجابة'),('مستعاد من القرص','التدفّقات','تصحيح FEC')]:
             cells=[]
             for title in titles:
                 box,d=panel('',0,3);d.addWidget(label(title,'tiny'))
@@ -337,6 +350,11 @@ class Window(QMainWindow):
         if self.active or not self.start.isEnabled():return
         if self.mode=='receive' and not self.invite.text().strip():
             self.warning.setText('الصق دعوة المرسل أولاً.');return
+        if self.mode=='send' and not self.network.currentIndex():
+            from direct_link import binding,Problem
+            try:binding(self.extra.text().strip())
+            except Problem as e:
+                self.warning.setText(str(e)+' • راجع إعدادات النقل.');return
         try:cap=self.cap.value() if self.mode=='send' else 0
         except ValueError as e:
             self.warning.setText(str(e));self.cap.setFocus();return
@@ -346,7 +364,7 @@ class Window(QMainWindow):
             self.liveCap.setValue(s["limit"]);self.limitError.hide()
             self.active=True;self.start.setEnabled(True);self.stack.setCurrentIndex(4);self.render(s)
         self.act('start',started,mode=self.mode,path=self.path.text(),ticket=self.invite.text(),
-            local=bool(self.network.currentIndex()),width=int(self.widths.currentText()),
+            local=bool(self.network.currentIndex()),extra=self.extra.text(),width=int(self.widths.currentText()),
             limit=cap,fec=['auto','on','off'][self.fec.currentIndex()],review=True,remember=self.remember.isChecked())
     def decision(self,act):
         self.accept.setEnabled(False);self.decline.setEnabled(False)
@@ -380,10 +398,12 @@ class Window(QMainWindow):
         phase=s['phase'];sending=s['mode']=='send';prev=self.last.get('phase');self.last=s
         self.liveBox.setVisible(sending and not self.stopping and phase not in ('Complete','Stopped','Error'))
         self.currentLimit.setText('الحد الحالي  '+chr(0x2066)+display_limit(s['limit'])+' MB/s'+chr(0x2069) if s['limit'] else 'بلا حد')
-        self.power.request(self.awake.isChecked() and phase in ('Receiving','Sending','Verifying','Checking disk','Hashing','Connected','Reconnecting'))
-        self.status.setText('جاري الإنهاء…' if self.stopping else PHASE.get(phase,phase))
-        route={'Direct':'مباشر  ·  Direct','Relay':'مرحّل  ·  Relay'}.get(s['route'],s['route'])
-        self.route.setText(route or ('تجربة محلية' if s['local'] else 'عبر الشبكة'))
+        self.power.request(self.awake.isChecked() and phase in ('Receiving','Sending','Verifying','Checking disk','Hashing','Connected','Reconnecting','List in','List out','List check','Remote verify','Awaiting approval'))
+        listing=phase in ('List in','List out','List check')
+        translating=phase in ('Receiving','Sending')
+        pause_pending=phase=='Receiving' and s['paused']
+        self.status.setText('جاري الإنهاء…' if self.stopping else 'إيقاف بعد الطلبات الحالية' if pause_pending else PHASE.get(phase,phase))
+        self.route.setText('مباشر  ·  Direct' if s['route']=='Direct' else 'تجربة محلية' if s['local'] else 'تنسيق فقط  ·  لا تُرسل ملفات' if s['route']=='Relay' else 'مباشر فقط  ·  Direct only')
         full=s['name']
         short=self.topic.fontMetrics().elidedText(full,Qt.ElideMiddle,max(220,self.width()-555))
         self.topic.setToolTip(full)
@@ -394,18 +414,21 @@ class Window(QMainWindow):
         if self.ticket.text()!=s['ticket']:
             self.ticket.setText(s['ticket']);self.ticket.setCursorPosition(0);self.copy.setText('نسخ الدعوة')
         if waiting:
-            self.tip.setText('انسخ الدعوة إلى نافذة الاستلام على هذه الحاسبة.' if s['local'] else
-                'أرسل الدعوة كاملة برسالة خاصة إلى المستلم. لا تغيّر الملف أثناء الإرسال.' if s.get('relay') else
-                'لم يتصل المرحّل بعد. قد تعمل الدعوة على الشبكة المحلية فقط. إذا اتصل المرحّل، انسخ الدعوة المحدّثة.')
+            tip='انسخ الدعوة إلى نافذة الاستلام على هذه الحاسبة.'
+            if not s['local']:
+                tip='أرسل الدعوة كاملة برسالة خاصة. منفذ UDP  '+s.get('ports','')
+                if not s.get('public_ip'):tip+='  •  لا يظهر عنوان عام، وقد لا يُفتح مسار مباشر مع شبكة أخرى.' if s.get('coordinated') else '  •  خادم التنسيق غير متاح. قد تعمل الدعوة داخل الشبكة المحلية فقط.'
+            if s['nat']=='varies':tip+='  •  شبكة هذا الجهاز من نوع Symmetric NAT وقد تمنع المسار المباشر.'
+            self.tip.setText(tip)
         elif approve:self.tip.setText('طابق رمز المستلم وياه بمكالمة قبل الموافقة. ارفض الطلب إذا اختلف الرمز.')
         elif review:
             info='المساحة الحرة  '+chr(0x2066)+fmt(s.get('free',0))+'  '+s.get('fs','')+chr(0x2069)
             if s.get('partial'):info+='   •   يوجد تحميل جزئي. سنفحص الأجزاء المحفوظة بعد التأكيد.'
             elif s.get('total',0)>=1024**3:
                 info+='   •   الهامش المتوقع بعد الحفظ  '+chr(0x2066)+fmt(max(0,s['free']-s['total']))+chr(0x2069)
-            if s['route']=='Relay':info+='   •   المسار حالياً عبر مرحّل، وقد يكون أبطأ.'
             self.tip.setText(info)
         elif phase=='Connected':self.tip.setText('اتصل المستلم. ننتظر تأكيد الحفظ أو فحص الأجزاء السابقة.')
+        elif phase=='Punching':self.tip.setText('')
         else:self.tip.setText('اقرأ رمزك للمرسل بمكالمة أو رسالة موثوقة حتى يطابقه.')
         text=s['peer'] if sending else s['me']
         self.identity.setText(('رمز المستلم    ' if sending else 'رمزي    ')+chr(0x2066)+'  '.join(text[i:i+4] for i in range(0,len(text),4))+chr(0x2069))
@@ -415,26 +438,40 @@ class Window(QMainWindow):
             self.accept.setEnabled(True);self.decline.setEnabled(True)
         done=s['done'];total=s['total'];scanning=phase in ('Checking disk','Verifying','Hashing')
         val=s['scanned'] if scanning else done
-        self.amount.setText(('الفحص   ' if scanning else '')+'\u200e'+fmt(val)+('  /  '+fmt(total) if total else ''))
+        if listing:
+            total=s['list_total'];val=s['list_done']
+        self.amount.setText(('القائمة   ' if listing else 'الفحص   ' if scanning else '')+'\u200e'+fmt(val)+('  /  '+fmt(total) if total else ''))
         pct=100 if phase=='Complete' else (100*val/total if total else 0)
         self.bar.setRange(0,0 if not total and phase not in ('Complete','Error','Waiting') else 1000)
         self.bar.setValue(min(1000,int(pct*10)));self.pct.setText(f'{pct:.1f}%' if total or phase=='Complete' else '')
         now=time.monotonic()
-        if phase!=prev or phase not in ('Receiving','Sending'):self.samples.clear()
-        if self.samples and done<self.samples[-1][1]:self.samples.clear()
-        self.samples.append((now,done))
-        while len(self.samples)>2 and now-self.samples[0][0]>60:self.samples.popleft()
-        dt=now-self.samples[0][0];rate=(done-self.samples[0][1])/dt if dt>.5 else 0
-        eta=int(max(0,total-done)/rate) if rate else 0
+        if phase!=prev or not translating:self.samples.clear()
+        moved=s.get('moved',0)
+        self.samples.append((now,moved,done))
+        while len(self.samples)>2 and now-self.samples[0][0]>15:self.samples.popleft()
+        dt=now-self.samples[0][0]
+        rate=(moved-self.samples[0][1])/dt if dt>.5 else 0
+        goodput=(done-self.samples[0][2])/dt if dt>2 else 0
+        eta=int(max(0,total-done)/goodput) if goodput>0 and rate else 0
         vals=[fmt(rate)+'/s' if rate else '—',f'{eta//3600:02}:{eta//60%60:02}:{eta%60:02}' if eta else '—',
             str(s['rtt'])+' ms' if s['rtt']!=None else '—','—' if sending else fmt(s['reused']),
             str(s['lanes'] or '—'),'مفعّل' if s['fec_active'] else 'غير نشط']
         for item,val in zip(self.metrics,vals):item.setText(str(val))
-        self.detail.setText('الأجزاء المنقولة  %d     •     حزم الإرسال المفقودة  %d     •     بيانات التصحيح  %s'%(s['blocks'],s['loss'],fmt(s['redundancy'])))
+        if listing:detail='معلومات الملفات فقط • يظهر زر التأكيد للمستلم بعد فحص القائمة والمساحة.'
+        elif phase=='Remote verify':detail='لا تغلق النافذة قبل وصول تأكيد التحقق النهائي.'
+        else:
+            detail='أجزاء  %d   •   فقد الإرسال المحلي  %d   •   تصحيح  %s'%(s['blocks'],s['loss'],fmt(s['redundancy']))
+            if s['retries']:detail+='   •   إعادة اتصال  %d'%s['retries']
+            if translating:
+                detail+='\n'+('إلى QUIC' if sending else 'من QUIC')+'   '+fmt(moved)
+                if s['early']:detail+='   •   طلبات مبكرة  %d'%s['early']
+
+        self.detail.setText(detail)
+        self.metrics[0].setToolTip('آخر 15 ثانية من حركة التطبيق مع بيانات التصحيح. التقدم يعتمد على الأجزاء المحفوظة.')
         self.issue.setText('تغيّر جزء محفوظ. نعيد طلب الأجزاء التالفة.' if s['error']=='Repairing changed blocks' else 'انقطع الاتصال، نحاول الربط تلقائياً. إذا تغيّرت الدعوة أنهِ الجلسة واستعمل الجديدة.' if phase=='Reconnecting' else ERROR.get(s['error'],s['error']))
         if self.power.failed and not self.issue.text():self.issue.setText('تعذّر منع السكون. تحقّق من إعدادات الطاقة.')
         self.pause.setVisible(not sending and phase in ('Receiving','Paused','Checking disk','Awaiting approval','Review'))
-        self.pause.setText('استئناف' if s['paused'] else 'إيقاف مؤقت')
+        self.pause.setText('إلغاء طلب الإيقاف' if pause_pending else 'استئناف' if s['paused'] else 'إيقاف مؤقت')
         self.open.setVisible(bool(s['output']));self.back.setText('رجوع' if phase in ('Complete','Error') else 'إنهاء الجلسة')
     def closeEvent(self,event):
         if self.active and self.last.get('phase') not in ('Complete','Error','Stopped'):

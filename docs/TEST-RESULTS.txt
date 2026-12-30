@@ -1,45 +1,77 @@
-﻿NEXUS DESKTOP 1.2.1 | Manual upload rate | 24 December 2026
-Target Windows 10 and 11 x64. Built on Linux x86_64.
-The tests below ran on Linux with Qt offscreen windows and local QUIC connections.
-No Windows execution, external relay or real ISP traversal was tested in this build.
-Rate applies to aggregate payload and parity, excluding protocol overhead and retransmissions.
-Measured speeds include application overhead. Timing tests are local, not speed guarantees.
-The separate 4 GiB+ transfer and 300 GiB sparse resume tests from 1.2 were not repeated.
-The earlier 300 GiB simulation transferred only 40 MiB of repair data.
+NEXUS 1.4.2 Direct beta | Windows 11 x64, packaged runtime | 2026-12-30
+1.4.2 has not been tested between two homes yet.
 
-[1/12] window
-PASS  Qt window startup (offscreen, not Windows)
-[2/12] selftest
-Input: 201327576 bytes, 3 files. Two independent processes, iroh QUIC on loopback.
+Upload speed, simulated 84 Mbit/s line (about 10.1 MB/s of file data at most), two peers behind NAT, 100-150 MB
+Delay 40 ms, loss 0%       1.4.1  8.5 MB/s    1.4.2  9.6 MB/s
+Delay 40 ms, loss 0.3%     1.4.1  2.8 MB/s    1.4.2  9.7 MB/s
+Delay 40 ms, loss 1%       1.4.1  0.6 MB/s    1.4.2  5.9 to 7.8 MB/s
+Delay 90 ms, loss 0.1%     1.4.2  8.9 MB/s
+Real home router, Windows sender to a Linux receiver on the same PC, public addresses only
+1.4.2  150 MB               PASS direct, 11.0 MB/s, bytes identical
+1.4.2  3 x 60 MB together   PASS 3 of 3 direct, bytes identical
+Simulated 22 s cut of the direct path
+1.4.2  PASS session closed, resumed on a direct path, 134.2 MB identical
+
+Tested with 1.4.1, same connection code: packet limit off FAILED 3 of 3 through the real router, on PASS 3 of 3.
+Symmetric NAT on one or both sides: no direct path, clear error, no file data sent.
+
+[window]
+[route_test]
+PASS coordinator kept in tickets, insecure coordinator refused before binding or writing
+PASS fixed UDP bind and IP-only ticket AF_INET
+PASS fixed UDP bind and IP-only ticket AF_INET6
+PASS session waits for a direct path and closes if it falls back to the relay
+PASS unavailable direct peer terminates without fallback (shortened test timeout)
+PASS local Direct diagnostic
+[stun_test]
+PASS address parsed, single server never claims a stable mapping
+PASS lost request is repeated
+PASS malformed, mismatched and silent replies ignored within the deadline
+PASS stable and per-destination mappings told apart
+PASS offline name lookup leaves a usable port
+PASS slow name server cannot hold the session
+[packet_test]
+PASS every iroh UDP socket is limited, other sockets are untouched
+PASS splitting can be switched on and off
+PASS replaced sockets are found again; QUIC packets fit and larger probes stay local
+PASS splitting is used only for a restricted address or after a failed attempt
+[helper_test]
+PASS repeated chunks counted once, early chunks kept, bad chunks refused
+PASS helpers: plain
+PASS helpers: one
+PASS helpers: receiver side
+PASS helpers: stranger
+PASS helpers: all
+PASS helpers: main
+PASS helpers: limit
+PASS helpers: pause
+PASS helpers: again
+[selftest]
 PASS  Pairing and pause
-PASS  Forced termination of receiver and sender. Partial bytes: 29360128
+PASS  Forced termination of receiver and sender. Partial bytes: 25165824
 PASS  Restart with new invitation. One deliberately corrupted block repaired.
-Verified reused bytes: 20971520 | Received payload bytes: 180356056
 PASS  SHA-256 matches for every file including Unicode name and zero-byte file.
-SHA-256 big.bin: 707c22bdbaee3ee13d51543b7e85b7ac1efc9516371a9bd878a4f41de89e8939
 PASS  Single file.
 PASS  Unsafe name rejection. TEST COMPLETE.
-[3/12] checks
+[checks]
 PASS  Denied peer gets no files.
 PASS  Existing destination not overwritten.
 PASS  Changed source refused before publishing destination.
-[4/12] reliability
+[reliability]
 PASS review interruption and SHA-256 verified.
 PASS paused interruption and SHA-256 verified.
-Saved ahead of incomplete lane: 12582912
 PASS group interruption and SHA-256 verified.
-[5/12] linktest
-Direct QUIC. Disconnecting after 4194304 bytes.
-PASS  Automatic reconnection and SHA-256. UDP datagrams seen: 38126 dropped: 397
-[6/12] limit_test
+[linktest]
+PASS  Automatic reconnection and SHA-256. UDP datagrams seen: 25914 dropped: 259
+[limit_test]
 PASS  Decimal and Arabic input, boundaries and invalid entries.
-PASS  Shared 2 MB/s over five streams, 4 MB in 2.002 s.
+PASS  Shared 2 MB/s over five streams, 4 MB in 2.015 s.
 PASS  Active slow reservations released by setting 0.
-PASS  QUIC loopback at 5 MB/s cap, 10 MB in 2.114 s, 4.730 MB/s effective, SHA-256 matched.
-[7/12] fectest
-PASS  Two omitted payloads reconstructed across two groups. SHA-256: 58ad2a02c436a6dd0ad71e87f0381ba27ae73d6a13ee91361d92f82941b249a3
-PASS  Pacing enabled, elapsed 3.02 seconds.
-[8/12] matrix_test
+PASS  QUIC loopback at 5 MB/s cap, 10 MB in 2.016 s, 4.960 MB/s effective, SHA-256 matched.
+[fectest]
+PASS  Two omitted payloads reconstructed across two groups. SHA-256: 2be23240d36536f80f5d1dac439984b4cb7c41cad2193f2386b0488695ef7de9
+PASS  Pacing enabled, elapsed 3.11 seconds.
+[matrix_test]
 PASS  simulated disk full, concurrent writer lock, corrupted block and final corruption checks
 PASS  synthetic loss threshold on/off
 PASS  width 1 FEC off files 1 bytes 0 stale peer refused, confirmation before write
@@ -48,36 +80,28 @@ PASS  width 4 FEC auto files 3 bytes 4194508 stale peer refused, confirmation be
 PASS  width 8 FEC on files 32 bytes 496 stale peer refused, confirmation before write
 PASS  built-in local diagnostic
 PASS  QUIC ticket, authenticated 1 MiB echo over two distinct loopback addresses
-[9/12] ui_test
+[ui_test]
 PASS  Desktop invitation, clipboard paste, empty invitation warning and identity match.
 PASS  Manual 4.5 MB/s, invalid input rejected, live 8 MB/s then unlimited during transfer.
-PASS  Confirmation before disk writes, pause, resume, FEC, direct route and SHA-256: ee6f4ae9e3400f7c61484b14f9577fa76f24405ee493627712d7c592218d3223
+PASS  Confirmation before disk writes, pause, resume, FEC, direct route and SHA-256: 60fd0ed3d56467c263fb3c8134cb46bc93e72f54ff78dd7d2b316afb280015b6
 PASS  Return to setup, recent path reuse/removal, invalid invitation.
-[10/12] disk_repair
+[disk_repair]
 PASS  Matched SHA-256 after fault: once bytes received on last run 16777253
 PASS  Kept incomplete data unpublished: always
 PASS  Kept incomplete data unpublished: extra
-PASS  Matched SHA-256 after fault: write bytes received on last run 8388608
+PASS  Matched SHA-256 after fault: write bytes received on last run 4194341
 PASS  Metadata-only simulation for 150 GiB: 38400 blocks, last offset 161057079296
-[11/12] bulk_test
+[bulk_test]
 PASS  metadata, offsets and simulated volume checks: 300000000000 bytes 71526 blocks 4792271 manifest bytes
 PASS  metadata, offsets and simulated volume checks: 322122547200 bytes 76800 blocks 5145629 manifest bytes
 PASS  metadata, offsets and simulated volume checks: 322122547323 bytes 76801 blocks 5145696 manifest bytes
 PASS 100,000-file manifest in memory, rejects 100,001. No file payload in this test.
 PASS  simulated Windows wake and release calls, failure indication
-[12/12] stress_link
-PASS  jitter and two 350ms blackouts. UDP seen 17873 dropped 367 duplicated 175 extra delay 248
-SHA-256 0e97d2dc33ba3752f65476c40819f74d20f8f74e408f4d311290ce890d782653
-ALL TESTS PASSED
+[stress_link]
+PASS  jitter and two 350ms blackouts. UDP seen 18681 dropped 390 duplicated 189 extra delay 260
+[direct_ui]
+PASS network window validates manual IP and puts the specified IP in the invitation
+PASS desktop receiver explains an insecure coordinator address before destination writes
+PASS network diagnostic UI
 
-PASS  Decrease 10 to 1 MB/s mid-group, shared four-lane counter. 1800000 remaining bytes in 1.805 seconds.
-PASS  Static x64 PE checks: 68 modules. Windows GUI launch flag, version, bundled libraries and CPython archive. Not a Windows execution test.
-
-Launcher built with Zig 0.13.0:
-zig cc -target x86_64-windows-gnu -Os -s -municode -Wl,--subsystem,windows -o Nexus.exe launcher.c nexus.rc -luser32
-Input SHA256 values:
-4acbed6dd1c744b0376e3b1cf57ce906f9dc9e95e68824584c8099a63025a3c3  py.zip
-2601e1ea8994c3403dc0d249c08c02c1bdd28b1ba4f36ca61ce19aa64d203b7b  blake3-1.0.12-cp312-cp312-win_amd64.whl
-91c3bd322c344b1b348243749bbee4345cbd1c34d8638936647774b10bc80fe2  iroh-2.0.0-py3-none-win_amd64.whl
-3c0fae5550aff69f2166f46476c36e0ef56ce73d84829eac4559770b0c034b07  PySide6_Essentials-6.8.3-cp39-abi3-win_amd64.whl
-bca3a94513ce9242f7d4bbdca902072a1631888e0aa3a8711a52cc5dbe93588f  shiboken6-6.8.3-cp39-abi3-win_amd64.whl
+limit_test checks timing to 10 ms and can fail occasionally on Windows.

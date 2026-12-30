@@ -1,6 +1,6 @@
 # NEXUS Desktop
 
-**Version 1.2.1** · Windows x64 · Maintained by [Dhergam Labib](https://github.com/Duxe30)
+**Version 1.4.2 Direct beta** · Windows x64 · Maintained by [Dhergam Labib](https://github.com/Duxe30)
 
 NEXUS transfers a file or folder between two computers using QUIC through iroh. The sender shares a private invitation, checks the recipient’s displayed code, and approves the request. The recipient reviews the file count, total size and destination before accepting.
 
@@ -9,7 +9,7 @@ NEXUS transfers a file or folder between two computers using QUIC through iroh. 
 ## How a transfer works
 
 - The sender builds a list of files with BLAKE3 digests for blocks of up to 4 MiB.
-- The connection can use a direct path or a relay. Keep the invitation private and compare the displayed code using a trusted channel.
+- File data uses direct IP paths only. A public iroh relay introduces the two peers so they can open a path through their routers. Both peers must use this version. Keep the invitation private and compare the displayed code using a trusted channel.
 - The receiver checks its staging folder and requests missing or damaged blocks. The sender can set a shared upload limit in decimal MB/s during a transfer.
 - Optional XOR parity can recover one missing data block in an eligible group. After downloading, the receiver reads the staged data again before moving it into place. Keep the source available until the receiver reports completion.
 
@@ -38,6 +38,10 @@ The Arabic guide describes the packaged Windows edition. To use the batch script
 | --- | --- |
 | [desktop.py](desktop.py) | Arabic Qt interface and transfer display |
 | [app.py](app.py) | Session controls and desktop entry point |
+| [direct_link.py](direct_link.py) | Tickets, hole punching, direct-path guard and address validation |
+| [public_addr.py](public_addr.py) | STUN lookup of the public address and NAT type |
+| [packet_size.py](packet_size.py) | Caps UDP packets at 1280 bytes on iroh's Windows sockets |
+| [helpers.py](helpers.py) | Shares one transfer over eight direct connections, so packet loss does not slow the upload |
 | [engine.py](engine.py) | Peer approval, QUIC sessions, reconnection and repair |
 | [stripes.py](stripes.py) | Parallel streams, shared upload limit and parity |
 | [storage.py](storage.py) | File lists, staging and integrity checks |
@@ -45,7 +49,11 @@ The Arabic guide describes the packaged Windows edition. To use the batch script
 
 ## Known limits
 
-On a slow connection the receiver may still display “waiting for approval” while the file list arrives. The payload counter starts after review. Relay speed and availability vary. A simulated large-file check does not measure internet throughput.
+Both peers use nexus/direct/6 with early requests, small-block bundling and list resumption during a session. Sessions use the minimal iroh preset with the public n0 relays for coordination. The relay operator can see both IP addresses and connection timing, not file names or contents. Cloudflare and Google STUN servers see the IP address that asks. There is no relayed transfer: when both routers assign a different port per destination (symmetric NAT), a direct path may be impossible and the session stops after three attempts. The initial dial has a 20-second timeout. Reconnects after an established connection stop after four consecutive failures without progress.
+
+Auto mode uses interface addresses, the public address reported by STUN or the relay and any port mapping the router grants. For a manually reachable UDP socket, the sender can supply IPv4:port or [IPv6]:port in Settings. This advertises the supplied IP and binds the same port locally on the corresponding address family. It does not configure routers or firewalls. An external address needs a working route to this host. A private address alone usually works only on a shared network. Link-local and loopback addresses are excluded in network mode.
+
+Pause drains outstanding requests. The payload counter starts after review. Simulated large-file checks do not measure internet throughput.
 
 ## Rights
 

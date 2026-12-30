@@ -1,3 +1,7 @@
+## Beta build
+
+Derived from [Duxe30/Nexus](https://github.com/Duxe30/Nexus/tree/6af77190786d2ef2e4995e9f41b71b82135e3b4b). This beta modifies the application, tests, packaging and documentation. The original launcher binary and runtime remain unchanged. The version in the launcher resources is 1.2.1. The application UI identifies the beta. The material below describes the baseline only.
+
 # Source snapshot for NEXUS Desktop 1.2.1
 
 This import records the source files in the Windows archive, preserving their original bytes. The first Git commit records this import. It does not reconstruct earlier development history.

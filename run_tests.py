@@ -4,7 +4,7 @@ from pathlib import Path
 ROOT=Path(__file__).resolve().parent
 def run():
     native=os.name=='nt'
-    suites=['selftest','checks','reliability','linktest','limit_test','fectest','matrix_test','ui_test','disk_repair','bulk_test','stress_link']
+    suites=['route_test','stun_test','packet_test','helper_test','selftest','checks','reliability','linktest','limit_test','fectest','matrix_test','ui_test','disk_repair','bulk_test','stress_link']
     if '--large' in sys.argv:suites=['large_test']
     if '--4g' in sys.argv:suites=['four_gib_test']
     calling=[(name,[sys.executable,'-B','-u',name+'.py']) for name in suites]
@@ -16,7 +16,7 @@ def run():
         def say(t):
             out.write(t+'\n');out.flush();print(t,flush=True)
         print('Local report:',str(out.name).encode('ascii','backslashreplace').decode(),flush=True)
-        say('NEXUS 1.2.1 | '+sys.platform+' | '+time.strftime('%Y-%m-%d %H:%M:%S'))
+        say('NEXUS 1.4.2 Direct beta | '+sys.platform+' | '+time.strftime('%Y-%m-%d %H:%M:%S'))
         for i,(name,cmd) in enumerate(calling,1):
             say('[%d/%d] %s'%(i,len(calling),name))
             env=os.environ.copy()
